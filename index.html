@@ -79,6 +79,7 @@
       align-items: center;
       justify-content: space-between;
       box-shadow: 0 3px 6px rgba(0, 0, 0, 0.6);
+      gap: 6px;
     }
 
     .brand-title-wrap h1 {
@@ -100,12 +101,30 @@
       letter-spacing: 0.6px;
     }
 
+    .header-right-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .net-mode-btn {
+      background: linear-gradient(180deg, #3a2110, #1f1007);
+      border: 1.5px solid var(--brass-mid);
+      border-radius: 7px;
+      color: var(--dial-glow);
+      font-family: 'Courier Prime', monospace;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 4px 7px;
+      cursor: pointer;
+    }
+
     .signal-led-box {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
       font-family: 'Courier Prime', monospace;
-      font-size: 11px;
+      font-size: 10px;
       color: #cbd5e1;
     }
 
@@ -233,7 +252,6 @@
         inset 0 4px 8px rgba(255, 255, 255, 0.15);
     }
 
-    /* Glass reflection sheen */
     .dial-glass::after {
       content: '';
       position: absolute;
@@ -284,7 +302,6 @@
       opacity: 0.85;
     }
 
-    /* Glowing Red Tuning Needle */
     .tuning-needle {
       position: absolute;
       top: 2px;
@@ -430,6 +447,22 @@
       cursor: pointer;
     }
 
+    .search-station-input {
+      width: 100%;
+      padding: 6px 9px;
+      border-radius: 8px;
+      border: 1px solid #593618;
+      background: #1c0f08;
+      color: #fff7ed;
+      font-size: 11px;
+      outline: none;
+      user-select: text;
+    }
+
+    .search-station-input::placeholder {
+      color: #9ca3af;
+    }
+
     .stations-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -477,6 +510,36 @@
     .st-genre {
       font-size: 9.5px;
       color: #a8a29e;
+    }
+
+    .st-top-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+
+    .del-cust-btn {
+      background: rgba(185, 28, 28, 0.25);
+      border: 1px solid rgba(248, 113, 113, 0.45);
+      color: #fca5a5;
+      border-radius: 4px;
+      font-size: 9px;
+      font-weight: 800;
+      padding: 1px 5px;
+      cursor: pointer;
+      line-height: 1.2;
+    }
+
+    .test-status-box {
+      font-family: 'Courier Prime', monospace;
+      font-size: 10.5px;
+      padding: 6px 8px;
+      border-radius: 7px;
+      background: #140a05;
+      border: 1px solid #593618;
+      color: #fde68a;
+      word-break: break-word;
     }
 
     /* Custom URL Modal */
@@ -538,9 +601,12 @@
         <h1>Radio Retro FM</h1>
         <span>by Mr.Le</span>
       </div>
-      <div class="signal-led-box">
-        <span>FM STEREO</span>
-        <span class="stereo-bulb" id="stereoLed"></span>
+      <div class="header-right-group">
+        <button type="button" class="net-mode-btn" id="netModeBtn" onclick="toggleNetMode()" title="Ubah Mode Koneksi & Buffering">MODE: STANDAR</button>
+        <div class="signal-led-box">
+          <span>FM STEREO</span>
+          <span class="stereo-bulb" id="stereoLed"></span>
+        </div>
       </div>
     </header>
 
@@ -611,6 +677,7 @@
         <span>SALURAN RADIO PILIHAN</span>
         <button class="add-custom-btn" onclick="openAddStationModal()">+ Tambah URL</button>
       </div>
+      <input type="text" id="stationSearchInput" class="search-station-input" placeholder="Cari nama radio, kota, atau genre (misal: Bogor, Dangdut, Pop)..." oninput="renderStationsGrid()" />
       <div class="stations-grid" id="stationsGrid"></div>
     </section>
 
@@ -622,15 +689,18 @@
       <h3>Tambah Saluran Streaming</h3>
       <input type="text" id="custName" placeholder="Nama Radio (misal: Radio Bogor FM)" />
       <input type="text" id="custFreq" placeholder="Frekuensi (misal: 99.5 FM)" />
-      <input type="url" id="custUrl" placeholder="Link Streaming MP3/AAC (https://...)" />
+      <input type="url" id="custUrl" placeholder="Link Streaming MP3/AAC (https://...)" oninput="resetTestStatus()" />
+      <div id="testUrlStatus" class="test-status-box">Siap diuji: tekan "Uji Link" untuk mengecek aliran audio.</div>
       <div class="modal-actions">
         <button class="add-custom-btn" style="background:#444;color:#fff;" onclick="closeAddStationModal()">Batal</button>
+        <button class="add-custom-btn" id="testUrlBtn" style="background:linear-gradient(180deg,#38bdf8,#0284c7);color:#fff;" onclick="testCustomStreamUrl()">Uji Link</button>
         <button class="add-custom-btn" onclick="saveCustomStation()">Simpan</button>
       </div>
     </div>
   </div>
 
-  <audio id="radioAudio" preload="none"></audio>
+  <audio id="radioAudio" preload="metadata"></audio>
+  <audio id="testStreamAudio" preload="none"></audio>
 
   <script>
     // ==================== DAFTAR SALURAN RADIO STREAMING ====================
@@ -658,10 +728,33 @@
     ];
 
     const STORAGE_KEY = 'radio_retro_mrle_custom_v1';
+    const NET_MODE_KEY = 'radio_retro_mrle_net_mode';
     let stations = [...DEFAULT_STATIONS];
     let currentStation = stations[0];
     let isRadioOn = false;
+    let netMode = localStorage.getItem(NET_MODE_KEY) || 'standard'; // 'standard' | 'saver'
     const audioEl = document.getElementById('radioAudio');
+
+    // ==================== MODE KONEKSI & BUFFERING ====================
+    function applyNetMode() {
+      const btn = document.getElementById('netModeBtn');
+      if (netMode === 'saver') {
+        audioEl.preload = 'none';
+        if (btn) btn.textContent = 'MODE: IRIT';
+      } else {
+        audioEl.preload = 'metadata';
+        if (btn) btn.textContent = 'MODE: STANDAR';
+      }
+    }
+
+    function toggleNetMode() {
+      netMode = netMode === 'standard' ? 'saver' : 'standard';
+      localStorage.setItem(NET_MODE_KEY, netMode);
+      applyNetMode();
+      if (isRadioOn && currentStation) {
+        startStream(currentStation);
+      }
+    }
 
     // ==================== ANALOG STATIC NOISE GENERATOR (WEB AUDIO API) ====================
     let staticCtx = null;
@@ -707,21 +800,18 @@
       const cy = h + 8;
       const r = 44;
 
-      // Scale Arc
       vuCtx.beginPath();
       vuCtx.arc(cx, cy, r, Math.PI * 1.2, Math.PI * 1.65);
       vuCtx.strokeStyle = '#3d1e0e';
       vuCtx.lineWidth = 2;
       vuCtx.stroke();
 
-      // Red Overload Zone
       vuCtx.beginPath();
       vuCtx.arc(cx, cy, r, Math.PI * 1.65, Math.PI * 1.8);
       vuCtx.strokeStyle = '#dc2626';
       vuCtx.lineWidth = 3;
       vuCtx.stroke();
 
-      // Target angle movement
       const targetAngle = (isRadioOn && !audioEl.paused)
         ? (-0.15 + Math.sin(Date.now() * 0.012) * 0.22 + (Math.random() - 0.5) * 0.18)
         : -0.68;
@@ -738,7 +828,6 @@
       vuCtx.lineWidth = 2;
       vuCtx.stroke();
 
-      // Pivot cap
       vuCtx.beginPath();
       vuCtx.arc(cx, cy - 6, 7, 0, Math.PI * 2);
       vuCtx.fillStyle = '#231108';
@@ -756,122 +845,278 @@
       } catch (e) {}
     }
 
-    function renderStationsGrid() {
-      const grid = document.getElementById('stationsGrid');
-      grid.innerHTML = stations.map(st => {
-        const isActive = currentStation && currentStation.id === st.id;
-        return `
-          <button class="station-btn ${isActive ? 'active' : ''}" onclick="tuneToStation('${st.id}')">
-            <span class="st-freq">${Number(st.freq).toFixed(1)} MHz</span>
-            <span class="st-name">${escapeHTML(st.name)}</span>
-            <span class="st-genre">${escapeHTML(st.genre)}</span>
-          </button>
-        `;
-      }).join('');
+    function updateDialPosition(freq) {
+      const clamped = Math.min(108, Math.max(88, parseFloat(freq) || 88.5));
+      const pct = ((clamped - 88) / (108 - 88)) * 84 + 8;
+      document.getElementById('tuningNeedle').style.left = pct + '%';
+      document.getElementById('freqReadout').textContent = clamped.toFixed(1) + ' FM';
+      document.getElementById('tuningSlider').value = clamped.toFixed(1);
     }
 
-    function updateDialPosition(freqVal) {
-      const f = Math.min(108, Math.max(88, parseFloat(freqVal)));
-      const pct = ((f - 88) / (108 - 88)) * 88 + 6;
-      document.getElementById('tuningNeedle').style.left = pct + '%';
-      document.getElementById('freqReadout').textContent = f.toFixed(1) + ' FM';
-      document.getElementById('tuningSlider').value = f.toFixed(1);
+    function setRadioVolume(val) {
+      audioEl.volume = parseFloat(val);
+    }
+
+    function startStream(station) {
+      if (!station || !station.url) return;
+      applyNetMode();
+      document.getElementById('stationTitle').textContent = station.name;
+      document.getElementById('stationStatus').textContent = netMode === 'saver' ? 'BUFFER IRIT • MENGHUBUNGKAN...' : 'BUFFER STANDAR • MENGHUBUNGKAN...';
+      document.getElementById('stereoLed').classList.remove('on');
+
+      try {
+        audioEl.pause();
+        audioEl.src = station.url;
+        audioEl.load();
+        const p = audioEl.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => {
+            document.getElementById('stationStatus').textContent = 'SINYAL LEMAH / COBA SALURAN LAIN';
+          });
+        }
+      } catch (e) {
+        document.getElementById('stationStatus').textContent = 'SINYAL LEMAH / COBA SALURAN LAIN';
+      }
+    }
+
+    function stopStream() {
+      isRadioOn = false;
+      document.getElementById('powerToggleBtn').classList.remove('active');
+      document.getElementById('powerLabel').textContent = 'PLAY';
+      document.getElementById('stereoLed').classList.remove('on');
+      document.getElementById('stationStatus').textContent = 'STANDBY • SIAP STREAMING';
+      try {
+        audioEl.pause();
+        audioEl.removeAttribute('src');
+        audioEl.load();
+      } catch (e) {}
+    }
+
+    function toggleRadioPower() {
+      if (isRadioOn) {
+        stopStream();
+      } else {
+        isRadioOn = true;
+        document.getElementById('powerToggleBtn').classList.add('active');
+        document.getElementById('powerLabel').textContent = 'STOP';
+        playTuningStaticBurst();
+        startStream(currentStation || stations[0]);
+      }
     }
 
     function tuneToStation(id) {
       const found = stations.find(s => s.id === id);
       if (!found) return;
       currentStation = found;
-      playTuningStaticBurst();
       updateDialPosition(found.freq);
       renderStationsGrid();
+      playTuningStaticBurst();
 
-      document.getElementById('stationTitle').textContent = found.name;
-      isRadioOn = true;
-      startStream();
+      if (!isRadioOn) {
+        isRadioOn = true;
+        document.getElementById('powerToggleBtn').classList.add('active');
+        document.getElementById('powerLabel').textContent = 'STOP';
+      }
+      startStream(found);
     }
 
+    let tuneDebounce = null;
     function onManualTune(val) {
       const f = parseFloat(val);
       updateDialPosition(f);
-      // Snap to nearest station within 0.4 MHz
-      const nearest = stations.find(s => Math.abs(s.freq - f) <= 0.4);
-      if (nearest && nearest.id !== currentStation.id) {
-        currentStation = nearest;
-        playTuningStaticBurst();
-        renderStationsGrid();
-        document.getElementById('stationTitle').textContent = nearest.name;
-        if (isRadioOn) startStream();
-      }
-    }
+      playTuningStaticBurst();
 
-    function toggleRadioPower() {
-      isRadioOn = !isRadioOn;
-      if (isRadioOn) {
-        playTuningStaticBurst();
-        startStream();
-      } else {
-        stopStream();
-      }
-    }
-
-    function startStream() {
-      const btn = document.getElementById('powerToggleBtn');
-      const lbl = document.getElementById('powerLabel');
-      const led = document.getElementById('stereoLed');
-      const status = document.getElementById('stationStatus');
-
-      btn.classList.add('active');
-      lbl.textContent = 'STOP';
-      status.textContent = 'MENGHUBUNGKAN SIARAN...';
-
-      audioEl.src = currentStation.url;
-      audioEl.volume = parseFloat(document.getElementById('volumeSlider').value);
-
-      audioEl.play().then(() => {
-        led.classList.add('on');
-        status.textContent = `ON AIR • ${Number(currentStation.freq).toFixed(1)} MHz`;
-        updateMediaSession();
-      }).catch(() => {
-        led.classList.remove('on');
-        status.textContent = 'SINYAL LEMAH / COBA SALURAN LAIN';
+      let nearest = stations[0];
+      let minDiff = Infinity;
+      stations.forEach(s => {
+        const diff = Math.abs(parseFloat(s.freq) - f);
+        if (diff < minDiff) {
+          minDiff = diff;
+          nearest = s;
+        }
       });
-    }
 
-    function stopStream() {
-      audioEl.pause();
-      audioEl.removeAttribute('src');
-      audioEl.load();
-
-      document.getElementById('powerToggleBtn').classList.remove('active');
-      document.getElementById('powerLabel').textContent = 'PLAY';
-      document.getElementById('stereoLed').classList.remove('on');
-      document.getElementById('stationStatus').textContent = 'STANDBY • RADIO MATI';
-    }
-
-    function setRadioVolume(v) {
-      audioEl.volume = parseFloat(v);
-    }
-
-    function updateMediaSession() {
-      if ('mediaSession' in navigator) {
-        navigator.mediaSession.metadata = new MediaMetadata({
-          title: currentStation.name,
-          artist: 'Radio Retro FM by Mr.Le',
-          album: `${Number(currentStation.freq).toFixed(1)} MHz`
-        });
-        navigator.mediaSession.setActionHandler('play', () => { isRadioOn = true; startStream(); });
-        navigator.mediaSession.setActionHandler('pause', () => { isRadioOn = false; stopStream(); });
+      if (nearest && minDiff <= 0.4) {
+        currentStation = nearest;
+        document.getElementById('stationTitle').textContent = nearest.name;
+        renderStationsGrid();
+        clearTimeout(tuneDebounce);
+        tuneDebounce = setTimeout(() => {
+          if (isRadioOn) startStream(nearest);
+        }, 350);
       }
     }
 
-    // ==================== CUSTOM STATION MODAL ====================
+    audioEl.addEventListener('playing', () => {
+      if (!isRadioOn) return;
+      document.getElementById('stereoLed').classList.add('on');
+      document.getElementById('stationStatus').textContent = netMode === 'saver' ? 'ON AIR • MODE IRIT KUOTA' : 'ON AIR • STREAMING STABIL';
+    });
+
+    audioEl.addEventListener('waiting', () => {
+      if (!isRadioOn) return;
+      document.getElementById('stereoLed').classList.remove('on');
+      document.getElementById('stationStatus').textContent = 'BUFFERING SINYAL...';
+    });
+
+    audioEl.addEventListener('error', () => {
+      if (!isRadioOn) return;
+      document.getElementById('stereoLed').classList.remove('on');
+      document.getElementById('stationStatus').textContent = 'SINYAL LEMAH / COBA SALURAN LAIN';
+    });
+
+    function renderStationsGrid() {
+      const grid = document.getElementById('stationsGrid');
+      const searchEl = document.getElementById('stationSearchInput');
+      const query = (searchEl ? searchEl.value : '').trim().toLowerCase();
+
+      const filteredStations = stations.filter(st => {
+        if (!query) return true;
+        const haystack = `${st.name} ${st.genre} ${Number(st.freq).toFixed(1)}`.toLowerCase();
+        return haystack.includes(query);
+      });
+
+      if (filteredStations.length === 0) {
+        grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:16px 8px; font-size:11px; color:#a8a29e;">Saluran "${escapeHTML(query)}" tidak ditemukan.</div>`;
+        return;
+      }
+
+      grid.innerHTML = filteredStations.map(st => {
+        const isActive = currentStation && currentStation.id === st.id;
+        const isCustom = String(st.id).startsWith('cust_');
+        return `
+          <div class="station-btn ${isActive ? 'active' : ''}" onclick="tuneToStation('${st.id}')">
+            <div class="st-top-meta">
+              <span class="st-freq">${Number(st.freq).toFixed(1)} MHz</span>
+              ${isCustom ? `<button type="button" class="del-cust-btn" onclick="event.stopPropagation(); deleteCustomStation('${st.id}')" title="Hapus Saluran">Hapus</button>` : ''}
+            </div>
+            <span class="st-name">${escapeHTML(st.name)}</span>
+            <span class="st-genre">${escapeHTML(st.genre)}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function deleteCustomStation(id) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+        const updatedSaved = saved.filter(item => item.id !== id);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedSaved));
+        stations = stations.filter(item => item.id !== id);
+
+        if (currentStation && currentStation.id === id) {
+          currentStation = stations[0] || DEFAULT_STATIONS[0];
+          stopStream();
+          updateDialPosition(currentStation.freq);
+          document.getElementById('stationTitle').textContent = currentStation.name;
+        }
+        renderStationsGrid();
+      } catch (e) {}
+    }
+
+    // ==================== CUSTOM STATION MODAL & STREAM TESTER ====================
+    const testAudioEl = document.getElementById('testStreamAudio');
+    let testTimeoutId = null;
+
     function openAddStationModal() {
+      document.getElementById('custName').value = '';
+      document.getElementById('custFreq').value = '';
+      document.getElementById('custUrl').value = '';
+      resetTestStatus();
       document.getElementById('customModal').style.display = 'flex';
     }
 
     function closeAddStationModal() {
+      stopTestStream();
       document.getElementById('customModal').style.display = 'none';
+    }
+
+    function resetTestStatus() {
+      const box = document.getElementById('testUrlStatus');
+      if (!box) return;
+      box.style.color = '#fde68a';
+      box.style.borderColor = '#593618';
+      box.textContent = 'Siap diuji: tekan "Uji Link" untuk mengecek aliran audio.';
+    }
+
+    function stopTestStream() {
+      if (testTimeoutId) {
+        clearTimeout(testTimeoutId);
+        testTimeoutId = null;
+      }
+      try {
+        testAudioEl.pause();
+        testAudioEl.removeAttribute('src');
+        testAudioEl.load();
+      } catch (e) {}
+    }
+
+    function testCustomStreamUrl() {
+      const rawUrl = document.getElementById('custUrl').value.trim();
+      const box = document.getElementById('testUrlStatus');
+      const btn = document.getElementById('testUrlBtn');
+
+      stopTestStream();
+
+      if (!rawUrl) {
+        box.style.color = '#fca5a5';
+        box.style.borderColor = '#b91c1c';
+        box.textContent = 'Gagal: masukkan link streaming terlebih dahulu.';
+        return;
+      }
+
+      if (!/^https?:\/\//i.test(rawUrl)) {
+        box.style.color = '#fca5a5';
+        box.style.borderColor = '#b91c1c';
+        box.textContent = 'Gagal: link harus diawali https:// (disarankan https:// untuk APK).';
+        return;
+      }
+
+      btn.textContent = 'Menguji...';
+      btn.disabled = true;
+      box.style.color = '#7dd3fc';
+      box.style.borderColor = '#0284c7';
+      box.textContent = 'Menghubungkan & menguji aliran audio (maks. 6 detik)...';
+
+      let finished = false;
+      const finishTest = (ok, message) => {
+        if (finished) return;
+        finished = true;
+        if (testTimeoutId) clearTimeout(testTimeoutId);
+        btn.textContent = 'Uji Link';
+        btn.disabled = false;
+        box.style.color = ok ? '#86efac' : '#fca5a5';
+        box.style.borderColor = ok ? '#16a34a' : '#b91c1c';
+        box.textContent = message;
+        setTimeout(() => stopTestStream(), 800);
+      };
+
+      const onSuccess = () => finishTest(true, 'Berhasil! Aliran audio merespons dan siap diputar.');
+      const onError = () => finishTest(false, 'Sinyal gagal / diblokir server atau HTTPS tidak valid.');
+
+      testAudioEl.onplaying = onSuccess;
+      testAudioEl.oncanplay = onSuccess;
+      testAudioEl.onerror = onError;
+
+      testTimeoutId = setTimeout(() => {
+        if (!testAudioEl.paused && testAudioEl.readyState >= 2) {
+          onSuccess();
+        } else {
+          finishTest(false, 'Waktu habis: server tidak merespons atau link bukan stream audio langsung.');
+        }
+      }, 6000);
+
+      try {
+        testAudioEl.src = rawUrl;
+        const playPromise = testAudioEl.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(() => {
+            if (testAudioEl.readyState >= 2) onSuccess();
+          });
+        }
+      } catch (err) {
+        onError();
+      }
     }
 
     function saveCustomStation() {
@@ -879,6 +1124,8 @@
       const freqRaw = parseFloat(document.getElementById('custFreq').value) || 100.5;
       const url = document.getElementById('custUrl').value.trim();
       if (!name || !url) return;
+
+      stopTestStream();
 
       const newSt = {
         id: 'cust_' + Date.now(),
@@ -888,9 +1135,11 @@
         url
       };
 
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-      saved.push(newSt);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+        saved.push(newSt);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+      } catch (e) {}
 
       stations.push(newSt);
       renderStationsGrid();
@@ -904,6 +1153,7 @@
 
     window.addEventListener('DOMContentLoaded', () => {
       loadSavedStations();
+      applyNetMode();
       renderStationsGrid();
       updateDialPosition(currentStation.freq);
       document.getElementById('stationTitle').textContent = currentStation.name;
